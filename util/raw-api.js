@@ -22,28 +22,27 @@ function writeDomainFile(entry) {
     );
 }
 
-const v2 = [];
-
-for (const subdomain of internal) {
+function buildEntry(subdomain, records, flag) {
     const entry = {
         domain: `${subdomain}.is-a.dev`,
         subdomain: subdomain,
         owner: { username: "is-a-dev" },
-        records: { CNAME: "internal.is-a.dev" },
-        internal: true
+        records
     };
+    entry[flag] = true;
+    return entry;
+}
+
+const v2 = [];
+
+for (const subdomain of internal) {
+    const entry = buildEntry(subdomain, { CNAME: "internal.is-a.dev" }, "internal");
     v2.push(entry);
     writeDomainFile(entry);
 }
 
 for (const subdomain of reserved) {
-    const entry = {
-        domain: `${subdomain}.is-a.dev`,
-        subdomain: subdomain,
-        owner: { username: "is-a-dev" },
-        records: { URL: "https://is-a.dev/reserved" },
-        reserved: true
-    };
+    const entry = buildEntry(subdomain, { URL: "https://is-a.dev/reserved" }, "reserved");
     v2.push(entry);
     writeDomainFile(entry);
 }

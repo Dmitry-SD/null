@@ -4,6 +4,7 @@ import path from "path";
 
 import internalDomains from "../util/internal.json" with { type: "json" };
 import reservedDomains from "../util/reserved.json" with { type: "json" };
+import { allDomainFiles as files, domainsPath, emailRegex, hostnameRegex, subdomainOf } from "./helpers.js";
 
 const ignoredRootJSONFiles = ["package-lock.json", "package.json"];
 
@@ -31,12 +32,6 @@ const optionalRedirectConfigFields = {
 };
 
 const blockedFields = ["domain", "internal", "proxy", "reserved", "services", "subdomain", "nested", "record"];
-
-const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-const hostnameRegex = /^(?=.{1,253}$)(?:(?:[_a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)\.)+[a-zA-Z]{2,63}$/;
-
-const domainsPath = path.resolve("domains");
-const files = fs.readdirSync(domainsPath);
 
 function findDuplicateKeys(jsonString) {
     const duplicateKeys = new Set();
@@ -99,7 +94,7 @@ async function validateFileName(t, file) {
     t.true(file === file.toLowerCase(), `${file}: File name should be all lowercase`);
     t.false(file.includes("--"), `${file}: File name should not contain consecutive hyphens`);
 
-    const subdomain = file.replace(/\.json$/, "");
+    const subdomain = subdomainOf(file);
 
     t.regex(
         subdomain + ".is-a.dev",

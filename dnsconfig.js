@@ -18,6 +18,30 @@ function getDomainsList(filesPath) {
     return result;
 }
 
+function fqdn(value) {
+    return value + ".";
+}
+
+function quoteTXT(value) {
+    return value.length <= 255 ? "\"" + value + "\"" : value;
+}
+
+function proxyA(name) {
+    return A(name, IP("192.0.2.1"), CF_PROXY_ON);
+}
+
+function forEachRecord(data, recordType, callback) {
+    if (data.records[recordType]) {
+        if (Array.isArray(data.records[recordType])) {
+            for (var key in data.records[recordType]) {
+                callback(data.records[recordType][key], key);
+            }
+        } else {
+            callback(data.records[recordType]);
+        }
+    }
+}
+
 var domains = getDomainsList("./domains");
 var records = [];
 
@@ -27,111 +51,70 @@ for (var subdomain in domains) {
     var proxyState = data.proxied ? CF_PROXY_ON : CF_PROXY_OFF;
 
     // Handle A records
-    if (data.records.A) {
-        for (var a in data.records.A) {
-            records.push(A(subdomainName, IP(data.records.A[a]), proxyState));
-        }
-    }
+    forEachRecord(data, "A", function(value) {
+        records.push(A(subdomainName, IP(value), proxyState));
+    });
 
     // Handle AAAA records
-    if (data.records.AAAA) {
-        for (var aaaa in data.records.AAAA) {
-            records.push(AAAA(subdomainName, data.records.AAAA[aaaa], proxyState));
-        }
-    }
+    forEachRecord(data, "AAAA", function(value) {
+        records.push(AAAA(subdomainName, value, proxyState));
+    });
 
     // Handle CAA records
-    if (data.records.CAA) {
-        for (var caa in data.records.CAA) {
-            var caaRecord = data.records.CAA[caa];
-            records.push(CAA(subdomainName, caaRecord.tag, caaRecord.value));
-        }
-    }
+    forEachRecord(data, "CAA", function(caaRecord) {
+        records.push(CAA(subdomainName, caaRecord.tag, caaRecord.value));
+    });
 
     // Handle CNAME records
     if (data.records.CNAME) {
-        records.push(ALIAS(subdomainName, data.records.CNAME + ".", proxyState));
+        records.push(ALIAS(subdomainName, fqdn(data.records.CNAME), proxyState));
     }
 
     // Handle DS records
-    if (data.records.DS) {
-        for (var ds in data.records.DS) {
-            var dsRecord = data.records.DS[ds];
-            records.push(
-                DS(subdomainName, dsRecord.key_tag, dsRecord.algorithm, dsRecord.digest_type, dsRecord.digest)
-            );
-        }
-    }
+    forEachRecord(data, "DS", function(dsRecord) {
+        records.push(DS(subdomainName, dsRecord.key_tag, dsRecord.algorithm, dsRecord.digest_type, dsRecord.digest));
+    });
 
     // Handle MX records
-    if (data.records.MX) {
-        for (var mx in data.records.MX) {
-            var mxRecord = data.records.MX[mx];
-
-            if (typeof mxRecord === "string") {
-                records.push(
-                    MX(subdomainName, 10 + parseInt(mx), data.records.MX[mx] + ".")
-                );
-            } else {
-                records.push(
-                    MX(
-                        subdomainName,
-                        parseInt(mxRecord.priority),
-                        mxRecord.target + "."
-                    )
-                );
-            }
+    forEachRecord(data, "MX", function(mxRecord, mx) {
+        if (typeof mxRecord === "string") {
+            records.push(MX(subdomainName, 10 + parseInt(mx), fqdn(mxRecord)));
+        } else {
+            records.push(MX(subdomainName, parseInt(mxRecord.priority), fqdn(mxRecord.target)));
         }
-    }
+    });
 
     // Handle NS records
-    if (data.records.NS) {
-        for (var ns in data.records.NS) {
-            records.push(NS(subdomainName, data.records.NS[ns] + "."));
-        }
-    }
+    forEachRecord(data, "NS", function(value) {
+        records.push(NS(subdomainName, fqdn(value)));
+    });
 
     // Handle SRV records
-    if (data.records.SRV) {
-        for (var srv in data.records.SRV) {
-            var srvRecord = data.records.SRV[srv];
-            records.push(
-                SRV(subdomainName, srvRecord.priority, srvRecord.weight, srvRecord.port, srvRecord.target + ".")
-            );
-        }
-    }
+    forEachRecord(data, "SRV", function(srvRecord) {
+        records.push(SRV(subdomainName, srvRecord.priority, srvRecord.weight, srvRecord.port, fqdn(srvRecord.target)));
+    });
 
     // Handle TLSA records
-    if (data.records.TLSA) {
-        for (var tlsa in data.records.TLSA) {
-            var tlsaRecord = data.records.TLSA[tlsa];
-
-            records.push(
-                TLSA(
-                    subdomainName,
-                    tlsaRecord.usage,
-                    tlsaRecord.selector,
-                    tlsaRecord.matching_type,
-                    tlsaRecord.certificate
-                )
-            );
-        }
-    }
+    forEachRecord(data, "TLSA", function(tlsaRecord) {
+        records.push(
+            TLSA(
+                subdomainName,
+                tlsaRecord.usage,
+                tlsaRecord.selector,
+                tlsaRecord.matching_type,
+                tlsaRecord.certificate
+            )
+        );
+    });
 
     // Handle TXT records
-    if (data.records.TXT) {
-        if (Array.isArray(data.records.TXT)) {
-            for (var txt in data.records.TXT) {
-                records.push(TXT(subdomainName, data.records.TXT[txt].length <= 255 ? "\"" + data.records.TXT[txt] + "\"" : data.records.TXT[txt]));
-            }
-        } else {
-            records.push(TXT(subdomainName, data.records.TXT.length <= 255 ? "\"" + data.records.TXT + "\"" : data.records.TXT));
-        }
-    }
+    forEachRecord(data, "TXT", function(value) {
+        records.push(TXT(subdomainName, quoteTXT(value)));
+    });
 
     // Handle URL records
     if (data.records.URL) {
-        records.push(A(subdomainName, IP("192.0.2.1"), CF_PROXY_ON));
+        records.push(proxyA(subdomainName));
     }
 }
 
@@ -140,7 +123,7 @@ var reserved = require("./util/reserved.json");
 // Handle reserved domains
 for (var i = 0; i < reserved.length; i++) {
     var subdomainName = reserved[i];
-    records.push(A(subdomainName, IP("192.0.2.1"), CF_PROXY_ON));
+    records.push(proxyA(subdomainName));
 }
 
 // Zone last updated TXT record

@@ -1,33 +1,19 @@
 import t from "ava";
-import fs from "fs-extra";
-import path from "path";
 
 import disallowedCNAMEs from "../util/disallowed-cnames.json" with { type: "json" };
+import {
+    assertIntegerInRange,
+    domainFiles as files,
+    getDomainData,
+    ipv4Regex,
+    ipv6Regex,
+    isValidHexadecimal,
+    isValidHostname,
+    subdomainOf,
+    validateURL
+} from "./helpers.js";
 
 const validRecordTypes = new Set(["A", "AAAA", "CAA", "CNAME", "DS", "MX", "NS", "SRV", "TLSA", "TXT", "URL"]);
-const hostnameRegex = /^(?=.{1,253}$)(?:(?:[_a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)\.)+[a-zA-Z]{2,63}$/;
-const ipv4Regex = /^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}$/;
-const ipv6Regex =
-    /^(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$|^::(?:[0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{1,4}$|^(?:[0-9a-fA-F]{1,4}:){1,7}:$|^(?:[0-9a-fA-F]{1,4}:){0,6}::(?:[0-9a-fA-F]{1,4}:){0,5}[0-9a-fA-F]{1,4}$/;
-
-const domainsPath = path.resolve("domains");
-const files = fs.readdirSync(domainsPath).filter((file) => file.endsWith(".json"));
-
-const domainCache = {};
-
-function getDomainData(file) {
-    if (domainCache[file]) {
-        return domainCache[file];
-    }
-
-    try {
-        const data = fs.readJsonSync(path.join(domainsPath, file));
-        domainCache[file] = data;
-        return data;
-    } catch (error) {
-        throw new Error(`Failed to read JSON for ${file}: ${error.message}`);
-    }
-}
 
 function expandIPv6(ip) {
     let segments = ip.split(":");
@@ -82,16 +68,8 @@ function validateRecordType(recordType) {
     return validRecordTypes.has(recordType);
 }
 
-function isValidHostname(hostname) {
-    return hostnameRegex.test(hostname);
-}
-
-function isValidHexadecimal(value) {
-    return /^[0-9a-fA-F]+$/.test(value);
-}
-
 function validateRecordValues(t, data, file) {
-    const subdomain = file.replace(/\.json$/, "");
+    const subdomain = subdomainOf(file);
 
     Object.entries(data.records).forEach(([key, value]) => {
         // General validation for arrays
@@ -124,10 +102,7 @@ function validateRecordValues(t, data, file) {
                         t.true(isValidHostname(record), `${file}: Invalid hostname for ${key} at index ${idx}`);
                     } else {
                         t.true(isValidHostname(record.target), `${file}: Invalid target for ${key} at index ${idx}`);
-                        t.true(
-                            Number.isInteger(record.priority) && record.priority >= 0 && record.priority <= 65535,
-                            `${file}: Invalid priority for ${key} at index ${idx}`
-                        );
+                        assertIntegerInRange(t, record.priority, 65535, { file, key, field: "priority", idx });
                     }
                 } else if (key === "NS") {
                     t.true(isValidHostname(record), `${file}: Invalid hostname for ${key} at index ${idx}`);
@@ -152,15 +127,12 @@ function validateRecordValues(t, data, file) {
                     }
                 }
             } else if (key === "URL") {
-                t.true(
-                    value.startsWith("http://") || value.startsWith("https://"),
-                    `${file}: Record value for ${key} must start with http:// or https://`
-                );
-                t.notThrows(() => new URL(value), `${file}: Invalid URL for ${key}`);
-
-                // Check for self-referencing redirects
-                const urlHost = new URL(value).host;
-                t.false(urlHost === `${subdomain}.is-a.dev`, `${file}: ${key} cannot point to itself`);
+                validateURL(t, value, subdomain, {
+                    prefix: `${file}: Record value for ${key}`,
+                    suffix: "",
+                    invalidMessage: `${file}: Invalid URL for ${key}`,
+                    selfPrefix: `${file}: ${key}`
+                });
             }
         }
 
@@ -185,46 +157,19 @@ function validateRecordValues(t, data, file) {
                         `${file}: Value must be a hostname or semicolon for ${key} at index ${idx}`
                     );
                 } else if (key === "DS") {
-                    t.true(
-                        Number.isInteger(record.key_tag) && record.key_tag >= 0 && record.key_tag <= 65535,
-                        `${file}: Invalid key_tag for ${key} at index ${idx}`
-                    );
-                    t.true(
-                        Number.isInteger(record.algorithm) && record.algorithm >= 0 && record.algorithm <= 255,
-                        `${file}: Invalid algorithm for ${key} at index ${idx}`
-                    );
-                    t.true(
-                        Number.isInteger(record.digest_type) && record.digest_type >= 0 && record.digest_type <= 255,
-                        `${file}: Invalid digest_type for ${key} at index ${idx}`
-                    );
+                    assertIntegerInRange(t, record.key_tag, 65535, { file, key, field: "key_tag", idx });
+                    assertIntegerInRange(t, record.algorithm, 255, { file, key, field: "algorithm", idx });
+                    assertIntegerInRange(t, record.digest_type, 255, { file, key, field: "digest_type", idx });
                     t.true(isValidHexadecimal(record.digest), `${file}: Invalid digest for ${key} at index ${idx}`);
                 } else if (key === "SRV") {
-                    t.true(
-                        Number.isInteger(record.priority) && record.priority >= 0 && record.priority <= 65535,
-                        `${file}: Invalid priority for ${key} at index ${idx}`
-                    );
-                    t.true(
-                        Number.isInteger(record.weight) && record.weight >= 0 && record.weight <= 65535,
-                        `${file}: Invalid weight for ${key} at index ${idx}`
-                    );
-                    t.true(
-                        Number.isInteger(record.port) && record.port >= 0 && record.port <= 65535,
-                        `${file}: Invalid port for ${key} at index ${idx}`
-                    );
+                    assertIntegerInRange(t, record.priority, 65535, { file, key, field: "priority", idx });
+                    assertIntegerInRange(t, record.weight, 65535, { file, key, field: "weight", idx });
+                    assertIntegerInRange(t, record.port, 65535, { file, key, field: "port", idx });
                     t.true(isValidHostname(record.target), `${file}: Invalid target for ${key} at index ${idx}`);
                 } else if (key === "TLSA") {
-                    t.true(
-                        Number.isInteger(record.usage) && record.usage >= 0 && record.usage <= 255,
-                        `${file}: Invalid usage for ${key} at index ${idx}`
-                    );
-                    t.true(
-                        Number.isInteger(record.selector) && record.selector >= 0 && record.selector <= 255,
-                        `${file}: Invalid selector for ${key} at index ${idx}`
-                    );
-                    t.true(
-                        Number.isInteger(record.matching_type) && record.matching_type >= 0 && record.matching_type <= 255,
-                        `${file}: Invalid matching_type for ${key} at index ${idx}`
-                    );
+                    assertIntegerInRange(t, record.usage, 255, { file, key, field: "usage", idx });
+                    assertIntegerInRange(t, record.selector, 255, { file, key, field: "selector", idx });
+                    assertIntegerInRange(t, record.matching_type, 255, { file, key, field: "matching_type", idx });
                     t.true(
                         isValidHexadecimal(record.certificate),
                         `${file}: Invalid certificate for ${key} at index ${idx}`
@@ -265,15 +210,12 @@ function validateRecordValues(t, data, file) {
                 data.records.URL !== customRedirectURL,
                 `${urlMessage} should be different from the URL record at index ${idx}`
             );
-            t.true(
-                customRedirectURL.startsWith("http://") || customRedirectURL.startsWith("https://"),
-                `${urlMessage} must start with http:// or https:// at index ${idx}`
-            );
-            t.notThrows(() => new URL(customRedirectURL), `${urlMessage} contains an invalid URL at index ${idx}`);
-
-            // Check for self-referencing redirects
-            const urlHost = new URL(customRedirectURL).host;
-            t.false(urlHost === `${subdomain}.is-a.dev`, `${urlMessage} cannot point to itself at index ${idx}`);
+            validateURL(t, customRedirectURL, subdomain, {
+                prefix: urlMessage,
+                suffix: ` at index ${idx}`,
+                invalidMessage: `${urlMessage} contains an invalid URL`,
+                selfPrefix: urlMessage
+            });
         });
     }
 }
@@ -330,7 +272,7 @@ t("Root subdomains should have at least one usable record", (t) => {
     const usableRecordTypes = ["A", "AAAA", "CNAME", "MX", "NS", "URL"];
 
     files.forEach((file) => {
-        const subdomain = file.replace(/\.json$/, "");
+        const subdomain = subdomainOf(file);
         if (subdomain.includes(".") || subdomain.startsWith("_")) return;
 
         const data = getDomainData(file);

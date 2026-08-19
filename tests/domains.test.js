@@ -1,29 +1,10 @@
 import t from "ava";
-import fs from "fs-extra";
-import path from "path";
 
-const domainsPath = path.resolve("domains");
-const files = fs.readdirSync(domainsPath).filter((file) => file.endsWith(".json"));
-
-const domainCache = {};
-
-function getDomainData(subdomain) {
-    if (domainCache[subdomain]) {
-        return domainCache[subdomain];
-    }
-
-    try {
-        const data = fs.readJsonSync(path.join(domainsPath, `${subdomain}.json`));
-        domainCache[subdomain] = data; // Cache the domain data
-        return data;
-    } catch (error) {
-        throw new Error(`Failed to read JSON for ${subdomain}: ${error.message}`);
-    }
-}
+import { domainFiles as files, getDomainData, subdomainOf } from "./helpers.js";
 
 t("Nested subdomains should not exist without a parent subdomain", (t) => {
     files.forEach((file) => {
-        const subdomain = file.replace(/\.json$/, "");
+        const subdomain = subdomainOf(file);
         const parts = subdomain.split(".");
 
         for (let i = 1; i < parts.length; i++) {
@@ -37,7 +18,7 @@ t("Nested subdomains should not exist without a parent subdomain", (t) => {
 
 t("Nested subdomains should not exist if any parent subdomain has NS records", (t) => {
     files.forEach((file) => {
-        const subdomain = file.replace(/\.json$/, "");
+        const subdomain = subdomainOf(file);
         const parts = subdomain.split(".");
 
         for (let i = 1; i < parts.length; i++) {
@@ -52,7 +33,7 @@ t("Nested subdomains should not exist if any parent subdomain has NS records", (
 
 t("Nested subdomains should be owned by the parent subdomain's owner", (t) => {
     files.forEach((file) => {
-        const subdomain = file.replace(/\.json$/, "");
+        const subdomain = subdomainOf(file);
         const parentDomain = subdomain.split(".").reverse()[0];
 
         if (parentDomain !== subdomain) {
@@ -71,7 +52,7 @@ t("Users are limited to one single character subdomain", (t) => {
     const results = [];
 
     files.forEach((file) => {
-        const subdomain = file.replace(/\.json$/, "");
+        const subdomain = subdomainOf(file);
         const data = getDomainData(subdomain);
 
         if (subdomain.length === 1 && data.owner.username.toLowerCase() !== "is-a-dev") {

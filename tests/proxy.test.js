@@ -1,23 +1,10 @@
 import t from "ava";
-import fs from "fs-extra";
-import path from "path";
+import { domainFiles as files, getDomainData } from "./helpers.js";
 
 const requiredRecordsToProxy = new Set(["A", "AAAA", "CNAME"]);
 
-const domainCache = {};
-
-function getDomainData(file) {
-    if (domainCache[file]) {
-        return domainCache[file];
-    }
-
-    try {
-        const data = fs.readJsonSync(path.join(domainsPath, file));
-        domainCache[file] = data;
-        return data;
-    } catch (error) {
-        throw new Error(`Failed to read JSON for ${file}: ${error.message}`);
-    }
+function matchesDisallowedValue(pattern, value) {
+    return pattern.startsWith("*.") ? value.endsWith(pattern.slice(2)) : value === pattern;
 }
 
 function validateProxiedRecords(t, data, file) {
@@ -38,9 +25,6 @@ function validateProxiedRecords(t, data, file) {
         );
     }
 }
-
-const domainsPath = path.resolve("domains");
-const files = fs.readdirSync(domainsPath).filter((file) => file.endsWith(".json"));
 
 t("Domains with proxy enabled must have at least one proxy-able record", (t) => {
     files.forEach((file) => {
@@ -69,13 +53,9 @@ t("Domains with specific records must not have proxy enabled", (t) => {
                     t.pass();
                     return;
                 } else if (Array.isArray(data.records[record.type])) {
-                    recordExists = data.records[record.type].some((r) =>
-                        record.value.startsWith("*.") ? r.endsWith(record.value.slice(2)) : r === record.value
-                    );
+                    recordExists = data.records[record.type].some((r) => matchesDisallowedValue(record.value, r));
                 } else {
-                    recordExists = record.value.startsWith("*.")
-                        ? data.records[record.type].endsWith(record.value.slice(2))
-                        : data.records[record.type] === record.value;
+                    recordExists = matchesDisallowedValue(record.value, data.records[record.type]);
                 }
 
                 t.false(
