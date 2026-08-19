@@ -3,8 +3,8 @@ import { domainFiles as files, getDomainData } from "./helpers.js";
 
 const requiredRecordsToProxy = new Set(["A", "AAAA", "CNAME"]);
 
-function matchesRecord(value, record) {
-    return value.startsWith("*.") ? record.endsWith(value.slice(2)) : record === value;
+function matchesDisallowedValue(pattern, value) {
+    return pattern.startsWith("*.") ? value.endsWith(pattern.slice(2)) : value === pattern;
 }
 
 function validateProxiedRecords(t, data, file) {
@@ -53,9 +53,9 @@ t("Domains with specific records must not have proxy enabled", (t) => {
                     t.pass();
                     return;
                 } else if (Array.isArray(data.records[record.type])) {
-                    recordExists = data.records[record.type].some((r) => matchesRecord(record.value, r));
+                    recordExists = data.records[record.type].some((r) => matchesDisallowedValue(record.value, r));
                 } else {
-                    recordExists = matchesRecord(record.value, data.records[record.type]);
+                    recordExists = matchesDisallowedValue(record.value, data.records[record.type]);
                 }
 
                 t.false(

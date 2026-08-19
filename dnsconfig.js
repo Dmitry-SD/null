@@ -30,6 +30,18 @@ function proxyA(name) {
     return A(name, IP("192.0.2.1"), CF_PROXY_ON);
 }
 
+function forEachRecord(data, recordType, callback) {
+    if (data.records[recordType]) {
+        if (Array.isArray(data.records[recordType])) {
+            for (var key in data.records[recordType]) {
+                callback(data.records[recordType][key], key);
+            }
+        } else {
+            callback(data.records[recordType]);
+        }
+    }
+}
+
 var domains = getDomainsList("./domains");
 var records = [];
 
@@ -37,30 +49,19 @@ for (var subdomain in domains) {
     var subdomainName = domains[subdomain].name;
     var data = domains[subdomain].data;
     var proxyState = data.proxied ? CF_PROXY_ON : CF_PROXY_OFF;
-    var iterateRecords = function(recordType, callback) {
-        if (data.records[recordType]) {
-            if (Array.isArray(data.records[recordType])) {
-                for (var key in data.records[recordType]) {
-                    callback(key, data.records[recordType][key]);
-                }
-            } else {
-                callback(null, data.records[recordType]);
-            }
-        }
-    };
 
     // Handle A records
-    iterateRecords("A", function(a, value) {
+    forEachRecord(data, "A", function(value) {
         records.push(A(subdomainName, IP(value), proxyState));
     });
 
     // Handle AAAA records
-    iterateRecords("AAAA", function(aaaa, value) {
+    forEachRecord(data, "AAAA", function(value) {
         records.push(AAAA(subdomainName, value, proxyState));
     });
 
     // Handle CAA records
-    iterateRecords("CAA", function(caa, caaRecord) {
+    forEachRecord(data, "CAA", function(caaRecord) {
         records.push(CAA(subdomainName, caaRecord.tag, caaRecord.value));
     });
 
@@ -70,12 +71,12 @@ for (var subdomain in domains) {
     }
 
     // Handle DS records
-    iterateRecords("DS", function(ds, dsRecord) {
+    forEachRecord(data, "DS", function(dsRecord) {
         records.push(DS(subdomainName, dsRecord.key_tag, dsRecord.algorithm, dsRecord.digest_type, dsRecord.digest));
     });
 
     // Handle MX records
-    iterateRecords("MX", function(mx, mxRecord) {
+    forEachRecord(data, "MX", function(mxRecord, mx) {
         if (typeof mxRecord === "string") {
             records.push(MX(subdomainName, 10 + parseInt(mx), fqdn(mxRecord)));
         } else {
@@ -84,17 +85,17 @@ for (var subdomain in domains) {
     });
 
     // Handle NS records
-    iterateRecords("NS", function(ns, value) {
+    forEachRecord(data, "NS", function(value) {
         records.push(NS(subdomainName, fqdn(value)));
     });
 
     // Handle SRV records
-    iterateRecords("SRV", function(srv, srvRecord) {
+    forEachRecord(data, "SRV", function(srvRecord) {
         records.push(SRV(subdomainName, srvRecord.priority, srvRecord.weight, srvRecord.port, fqdn(srvRecord.target)));
     });
 
     // Handle TLSA records
-    iterateRecords("TLSA", function(tlsa, tlsaRecord) {
+    forEachRecord(data, "TLSA", function(tlsaRecord) {
         records.push(
             TLSA(
                 subdomainName,
@@ -107,7 +108,7 @@ for (var subdomain in domains) {
     });
 
     // Handle TXT records
-    iterateRecords("TXT", function(txt, value) {
+    forEachRecord(data, "TXT", function(value) {
         records.push(TXT(subdomainName, quoteTXT(value)));
     });
 

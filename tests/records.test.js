@@ -102,7 +102,7 @@ function validateRecordValues(t, data, file) {
                         t.true(isValidHostname(record), `${file}: Invalid hostname for ${key} at index ${idx}`);
                     } else {
                         t.true(isValidHostname(record.target), `${file}: Invalid target for ${key} at index ${idx}`);
-                        assertIntegerInRange(t, record.priority, 65535, file, key, "priority", idx);
+                        assertIntegerInRange(t, record.priority, 65535, { file, key, field: "priority", idx });
                     }
                 } else if (key === "NS") {
                     t.true(isValidHostname(record), `${file}: Invalid hostname for ${key} at index ${idx}`);
@@ -127,15 +127,12 @@ function validateRecordValues(t, data, file) {
                     }
                 }
             } else if (key === "URL") {
-                validateURL(
-                    t,
-                    value,
-                    subdomain,
-                    `${file}: Record value for ${key}`,
-                    "",
-                    `${file}: Invalid URL for ${key}`,
-                    `${file}: ${key}`
-                );
+                validateURL(t, value, subdomain, {
+                    prefix: `${file}: Record value for ${key}`,
+                    suffix: "",
+                    invalidMessage: `${file}: Invalid URL for ${key}`,
+                    selfPrefix: `${file}: ${key}`
+                });
             }
         }
 
@@ -160,19 +157,19 @@ function validateRecordValues(t, data, file) {
                         `${file}: Value must be a hostname or semicolon for ${key} at index ${idx}`
                     );
                 } else if (key === "DS") {
-                    assertIntegerInRange(t, record.key_tag, 65535, file, key, "key_tag", idx);
-                    assertIntegerInRange(t, record.algorithm, 255, file, key, "algorithm", idx);
-                    assertIntegerInRange(t, record.digest_type, 255, file, key, "digest_type", idx);
+                    assertIntegerInRange(t, record.key_tag, 65535, { file, key, field: "key_tag", idx });
+                    assertIntegerInRange(t, record.algorithm, 255, { file, key, field: "algorithm", idx });
+                    assertIntegerInRange(t, record.digest_type, 255, { file, key, field: "digest_type", idx });
                     t.true(isValidHexadecimal(record.digest), `${file}: Invalid digest for ${key} at index ${idx}`);
                 } else if (key === "SRV") {
-                    assertIntegerInRange(t, record.priority, 65535, file, key, "priority", idx);
-                    assertIntegerInRange(t, record.weight, 65535, file, key, "weight", idx);
-                    assertIntegerInRange(t, record.port, 65535, file, key, "port", idx);
+                    assertIntegerInRange(t, record.priority, 65535, { file, key, field: "priority", idx });
+                    assertIntegerInRange(t, record.weight, 65535, { file, key, field: "weight", idx });
+                    assertIntegerInRange(t, record.port, 65535, { file, key, field: "port", idx });
                     t.true(isValidHostname(record.target), `${file}: Invalid target for ${key} at index ${idx}`);
                 } else if (key === "TLSA") {
-                    assertIntegerInRange(t, record.usage, 255, file, key, "usage", idx);
-                    assertIntegerInRange(t, record.selector, 255, file, key, "selector", idx);
-                    assertIntegerInRange(t, record.matching_type, 255, file, key, "matching_type", idx);
+                    assertIntegerInRange(t, record.usage, 255, { file, key, field: "usage", idx });
+                    assertIntegerInRange(t, record.selector, 255, { file, key, field: "selector", idx });
+                    assertIntegerInRange(t, record.matching_type, 255, { file, key, field: "matching_type", idx });
                     t.true(
                         isValidHexadecimal(record.certificate),
                         `${file}: Invalid certificate for ${key} at index ${idx}`
@@ -213,14 +210,12 @@ function validateRecordValues(t, data, file) {
                 data.records.URL !== customRedirectURL,
                 `${urlMessage} should be different from the URL record at index ${idx}`
             );
-            validateURL(
-                t,
-                customRedirectURL,
-                subdomain,
-                urlMessage,
-                ` at index ${idx}`,
-                `${urlMessage} contains an invalid URL`
-            );
+            validateURL(t, customRedirectURL, subdomain, {
+                prefix: urlMessage,
+                suffix: ` at index ${idx}`,
+                invalidMessage: `${urlMessage} contains an invalid URL`,
+                selfPrefix: urlMessage
+            });
         });
     }
 }

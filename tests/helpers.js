@@ -41,28 +41,20 @@ export function isValidHexadecimal(value) {
     return /^[0-9a-fA-F]+$/.test(value);
 }
 
-export function assertIntegerInRange(t, value, max, file, key, field, idx) {
+export function assertIntegerInRange(t, value, max, { file, key, field, idx }) {
     t.true(
         Number.isInteger(value) && value >= 0 && value <= max,
         `${file}: Invalid ${field} for ${key} at index ${idx}`
     );
 }
 
-export function validateURL(
-    t,
-    value,
-    subdomain,
-    messagePrefix,
-    messageSuffix = "",
-    invalidMessage = `${messagePrefix}Invalid URL`,
-    selfMessage = messagePrefix
-) {
+export function validateURL(t, value, subdomain, { prefix, suffix, invalidMessage, selfPrefix }) {
     t.true(
         value.startsWith("http://") || value.startsWith("https://"),
-        `${messagePrefix} must start with http:// or https://${messageSuffix}`
+        `${prefix} must start with http:// or https://${suffix}`
     );
-    t.notThrows(() => new URL(value), `${invalidMessage}${messageSuffix}`);
+    t.notThrows(() => new URL(value), `${invalidMessage}${suffix}`);
 
     const urlHost = new URL(value).host;
-    t.false(urlHost === `${subdomain}.is-a.dev`, `${selfMessage} cannot point to itself${messageSuffix}`);
+    t.false(urlHost === `${subdomain}.is-a.dev`, `${selfPrefix} cannot point to itself${suffix}`);
 }
