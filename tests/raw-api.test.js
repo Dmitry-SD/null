@@ -97,7 +97,8 @@ t("Nested subdomains keep their full name", (t) => {
 });
 
 t("Entries are sorted alphabetically in place", (t) => {
-    const entries = ["cherry", "apple", "banana"].map((subdomain) =>
+    const subdomains = ["cherry", "apple", "_vercel.adnan-khan", "_vercel.adnan", "banana", "blog.apple"];
+    const entries = subdomains.map((subdomain) =>
         buildDomainEntry(subdomain, { owner: { username: "example-user" }, records: {} })
     );
 
@@ -105,7 +106,7 @@ t("Entries are sorted alphabetically in place", (t) => {
 
     t.is(sorted, entries);
     t.deepEqual(
-        sorted.map((entry) => entry.subdomain),
-        ["apple", "banana", "cherry"]
+        sorted.map((entry) => entry.domain),
+        [...subdomains.map((subdomain) => `${subdomain}.is-a.dev`)].sort((a, b) => a.localeCompare(b))
     );
 });

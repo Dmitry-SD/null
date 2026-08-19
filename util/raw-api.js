@@ -47,7 +47,7 @@ export function buildDomainEntry(subdomain, data) {
 }
 
 export function sortEntries(entries) {
-    return entries.sort((a, b) => a.domain.localeCompare(b.subdomain));
+    return entries.sort((a, b) => a.domain.localeCompare(b.domain));
 }
 
 function writeDomainFile(entry) {
