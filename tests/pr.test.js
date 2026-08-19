@@ -1,20 +1,25 @@
 import t from "ava";
-import fs from "fs-extra";
 import path from "path";
 
 import trustedUsers from "../util/trusted.json" with { type: "json" };
+import { getDomainData, subdomainOf } from "./helpers.js";
 
 const requiredEnvVars = ["PR_AUTHOR", "PR_AUTHOR_ID"];
 
 const trusted = trustedUsers.map((u) => u.id.toString());
 const admins = trustedUsers.filter((u) => u.admin).map((u) => u.id.toString());
 
-function getDomainData(subdomain) {
-    try {
-        const data = fs.readJsonSync(path.join(path.resolve("domains"), `${subdomain}.json`));
-        return data;
-    } catch (error) {
-        throw new Error(`Failed to read JSON for ${subdomain}: ${error.message}`);
+function validateOwnerAuthorization(t, data, file, subdomain, prAuthor, prAuthorId, action) {
+    if (data.owner.username === "is-a-dev") {
+        t.true(
+            admins.includes(prAuthorId),
+            `${subdomain}: ${prAuthor} is not authorized to ${action} ${subdomain}.is-a.dev`
+        );
+    } else {
+        t.true(
+            data.owner.username.toLowerCase() === prAuthor || trusted.includes(prAuthorId),
+            `${file}: ${prAuthor} is not authorized to ${action} ${subdomain}.is-a.dev`
+        );
     }
 }
 
@@ -36,24 +41,14 @@ t("Users can only update their own subdomains", (t) => {
         if (process.env.PR_LABELS && process.env.PR_LABELS.includes("ci: bypass-owner-check")) return t.pass();
 
         changedJSONFiles.forEach((file) => {
-            const subdomain = file.replace(/\.json$/, "");
+            const subdomain = subdomainOf(file);
             const data = getDomainData(subdomain);
 
-            if (data.owner.username === "is-a-dev") {
-                t.true(
-                    admins.includes(prAuthorId),
-                    `${subdomain}: ${prAuthor} is not authorized to update ${subdomain}.is-a.dev`
-                );
-            } else {
-                t.true(
-                    data.owner.username.toLowerCase() === prAuthor || trusted.includes(prAuthorId),
-                    `${file}: ${prAuthor} is not authorized to update ${subdomain}.is-a.dev`
-                );
-            }
+            validateOwnerAuthorization(t, data, file, subdomain, prAuthor, prAuthorId, "update");
         });
 
         deletedJSONFiles.forEach((file) => {
-            const subdomain = file.replace(/\.json$/, "");
+            const subdomain = subdomainOf(file);
             const data = JSON.parse(
                 deletedFiles
                     .find((f) => f.name === `domains/${file}`)
@@ -63,17 +58,7 @@ t("Users can only update their own subdomains", (t) => {
                     .join("\n")
             );
 
-            if (data.owner.username === "is-a-dev") {
-                t.true(
-                    admins.includes(prAuthorId),
-                    `${subdomain}: ${prAuthor} is not authorized to delete ${subdomain}.is-a.dev`
-                );
-            } else {
-                t.true(
-                    data.owner.username.toLowerCase() === prAuthor || trusted.includes(prAuthorId),
-                    `${file}: ${prAuthor} is not authorized to delete ${subdomain}.is-a.dev`
-                );
-            }
+            validateOwnerAuthorization(t, data, file, subdomain, prAuthor, prAuthorId, "delete");
         });
     }
 
