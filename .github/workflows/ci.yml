@@ -16,6 +16,10 @@ on:
 concurrency:
     group: ${{ github.ref }}-ci
 
+permissions:
+    contents: read
+    pull-requests: read
+
 jobs:
     tests:
         name: Tests
@@ -27,20 +31,46 @@ jobs:
 
             - name: Fetch PR information
               if: github.event_name == 'pull_request'
-              run: |
-                  echo "PR_AUTHOR=${{ github.event.pull_request.user.login }}" >> $GITHUB_ENV
-                  echo "PR_AUTHOR_ID=${{ github.event.pull_request.user.id }}" >> $GITHUB_ENV
-
-                  LABELS=$(gh api --jq '[.labels[].name]' /repos/{owner}/{repo}/pulls/${{ github.event.number }})
-                  echo "PR_LABELS=$LABELS" >> $GITHUB_ENV
-
-                  FILES=$(gh api --jq '[.[] | select(.status != "removed") | .filename]' /repos/{owner}/{repo}/pulls/${{ github.event.number }}/files)
-                  echo "CHANGED_FILES=$FILES" >> $GITHUB_ENV
-
-                  REMOVED_FILE_DATA=$(gh api --jq '[.[] | select(.status == "removed") | {name: .filename, data: .patch}]' /repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files)
-                  echo "DELETED_FILES=$REMOVED_FILE_DATA" >> $GITHUB_ENV
               env:
                   GH_TOKEN: ${{ github.token }}
+                  PR_NUMBER: ${{ github.event.pull_request.number }}
+                  PR_USER_LOGIN: ${{ github.event.pull_request.user.login }}
+                  PR_USER_ID: ${{ github.event.pull_request.user.id }}
+              run: |
+                  set -euo pipefail
+
+                  # Untrusted values (file names, patches) may span multiple lines,
+                  # so they must be written using a delimiter an author cannot guess
+                  delimiter="EOF_$(openssl rand -hex 16)"
+
+                  write_env() {
+                      printf '%s<<%s\n%s\n%s\n' "$1" "$delimiter" "$2" "$delimiter" >> "$GITHUB_ENV"
+                  }
+
+                  write_env PR_AUTHOR "$PR_USER_LOGIN"
+                  write_env PR_AUTHOR_ID "$PR_USER_ID"
+                  files="$(gh api --paginate --slurp "/repos/{owner}/{repo}/pulls/$PR_NUMBER/files" | jq -c 'flatten(1)')"
+
+                  write_env PR_LABELS "$(gh api --jq '[.labels[].name]' "/repos/{owner}/{repo}/pulls/$PR_NUMBER")"
+                  write_env CHANGED_FILES "$(printf '%s' "$files" | jq -c '[.[] | select(.status != "removed") | .filename]')"
+                  write_env DELETED_FILES "$(printf '%s' "$files" | jq -c '[.[] | select(.status == "removed") | {name: .filename, data: .patch}]')"
+
+            - name: Fetch base branch versions of changed domains
+              if: github.event_name == 'pull_request'
+              env:
+                  BASE_REF: ${{ github.event.pull_request.base.ref }}
+              run: |
+                  set -euo pipefail
+
+                  git fetch --no-tags --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/pr-base"
+                  mkdir -p base-domains
+
+                  # Only files directly inside the domains directory, so that a nested
+                  # path cannot overwrite the base version of an unrelated subdomain
+                  while IFS= read -r file; do
+                      git show "refs/remotes/origin/pr-base:$file" > "base-domains/${file#domains/}" \
+                          || rm -f "base-domains/${file#domains/}"
+                  done < <(printf '%s' "$CHANGED_FILES" | jq -r '.[] | select(test("^domains/[^/]+\\.json$"))')
 
             - uses: gacts/install-dnscontrol@890ba3249712c51203ccb7aba63307c0091e921b # v1.3.4
               if: github.event_name == 'pull_request' && contains(fromJson(env.CHANGED_FILES), 'dnsconfig.js')

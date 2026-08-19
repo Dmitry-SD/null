@@ -238,6 +238,10 @@ function validateRecordValues(t, data, file) {
             const values = Array.isArray(value) ? value : [value];
             values.forEach((record, idx) => {
                 t.true(typeof record === "string", `${file}: TXT record value should be a string at index ${idx}`);
+                t.false(
+                    /["\\\r\n]/.test(record),
+                    `${file}: TXT record value cannot contain quotes, backslashes or line breaks at index ${idx}`
+                );
             });
         }
     });

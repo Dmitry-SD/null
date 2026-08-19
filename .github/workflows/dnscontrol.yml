@@ -12,6 +12,9 @@ on:
 concurrency:
     group: ${{ github.ref }}-dnscontrol
 
+permissions:
+    contents: read
+
 jobs:
     tests:
         name: Tests
