@@ -120,7 +120,15 @@ function validateFileName(t, file) {
 
 async function processFile(file, t) {
     const filePath = path.join(domainsPath, file);
-    const data = await fs.readJson(filePath);
+    let data;
+    let rawData;
+    try {
+        data = await fs.readJson(filePath);
+        rawData = await fs.readFile(filePath, "utf8");
+    } catch (error) {
+        t.fail(`${file}: Failed to read file: ${error.message}`);
+        return;
+    }
 
     validateFileName(t, file);
 
@@ -130,7 +138,6 @@ async function processFile(file, t) {
     }
 
     // Check for duplicate keys
-    const rawData = await fs.readFile(filePath, "utf8");
     const duplicateKeys = findDuplicateKeys(rawData);
     t.true(!duplicateKeys.length, `${file}: Duplicate keys found: ${duplicateKeys.join(", ")}`);
 

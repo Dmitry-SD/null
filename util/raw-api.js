@@ -33,7 +33,6 @@ for (const subdomain of internal) {
         internal: true
     };
     v2.push(entry);
-    writeDomainFile(entry);
 }
 
 for (const subdomain of reserved) {
@@ -45,20 +44,11 @@ for (const subdomain of reserved) {
         reserved: true
     };
     v2.push(entry);
-    writeDomainFile(entry);
 }
 
 async function processDomainFile(file) {
     const filePath = path.join(directoryPath, file);
-    const data = await new Promise((resolve, reject) => {
-        fs.readFile(filePath, "utf8", (error, contents) => {
-            if (error) {
-                reject(error);
-                return;
-            }
-            resolve(contents);
-        });
-    });
+    const data = await fs.promises.readFile(filePath, "utf8");
     const item = JSON.parse(data);
 
     if (!item || typeof item !== "object" || Array.isArray(item)) {
@@ -92,13 +82,12 @@ async function processDomainFile(file) {
 async function main() {
     const files = (await fs.promises.readdir(directoryPath)).filter((file) => file.endsWith(".json"));
     const failures = [];
+    const domainEntries = new Array(files.length);
 
     await Promise.all(
-        files.map(async (file) => {
+        files.map(async (file, index) => {
             try {
-                const entry = await processDomainFile(file);
-                v2.push(entry);
-                writeDomainFile(entry);
+                domainEntries[index] = await processDomainFile(file);
             } catch (error) {
                 failures.push(
                     new Error(`Failed to process ${path.join(directoryPath, file)}: ${error.message}`, { cause: error })
@@ -115,7 +104,11 @@ async function main() {
         return;
     }
 
+    v2.push(...domainEntries);
     v2.sort((a, b) => a.domain.localeCompare(b.subdomain));
+    for (const entry of v2) {
+        writeDomainFile(entry);
+    }
     await fs.promises.writeFile(path.join(outputDir, "v2.json"), JSON.stringify(v2));
 }
 

@@ -39,7 +39,8 @@ function parseJSONEnv(t, variable) {
 }
 
 t("Users can only update their own subdomains", (t) => {
-    if (process.env.GITHUB_EVENT_NAME !== "pull_request") return t.pass();
+    const hasPRVariables = requiredPullRequestEnvVars.some((variable) => process.env[variable]);
+    if (process.env.GITHUB_EVENT_NAME !== "pull_request" && !hasPRVariables) return t.pass();
 
     const missingEnvVars = requiredPullRequestEnvVars.filter((variable) => !process.env[variable]);
     if (missingEnvVars.length) {
