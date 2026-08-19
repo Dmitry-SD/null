@@ -16,7 +16,7 @@ function getDomainData(file) {
         domainCache[file] = data;
         return data;
     } catch (error) {
-        throw new Error(`Failed to read JSON for ${file}: ${error.message}`);
+        throw new Error(`Failed to read JSON for ${file}: ${error.message}`, { cause: error });
     }
 }
 

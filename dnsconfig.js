@@ -12,7 +12,17 @@ function getDomainsList(filesPath) {
             .pop()
             .replace(/\.json$/, "");
 
-        result.push({ name: name, data: require(files[i]) });
+        var data;
+        try {
+            data = require(files[i]);
+        } catch (error) {
+            throw new Error("Failed to read domain file " + files[i] + ": " + error.message);
+        }
+        if (!data || typeof data.records !== "object" || data.records === null || Array.isArray(data.records)) {
+            throw new Error("Domain file " + files[i] + " has no records object");
+        }
+
+        result.push({ name: name, data: data });
     }
 
     return result;

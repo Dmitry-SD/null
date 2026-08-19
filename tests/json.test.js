@@ -81,7 +81,7 @@ function findDuplicateKeys(jsonString) {
     return [...duplicateKeys];
 }
 
-async function validateFields(t, obj, fields, file, prefix = "") {
+function validateFields(t, obj, fields, file, prefix = "") {
     for (const key of Object.keys(fields)) {
         const fieldPath = prefix ? `${prefix}.${key}` : key;
 
@@ -93,7 +93,7 @@ async function validateFields(t, obj, fields, file, prefix = "") {
     }
 }
 
-async function validateFileName(t, file) {
+function validateFileName(t, file) {
     t.true(file.endsWith(".json"), `${file}: File does not have .json extension`);
     t.false(file.includes(".is-a.dev"), `${file}: File name should not contain .is-a.dev`);
     t.true(file === file.toLowerCase(), `${file}: File name should be all lowercase`);
@@ -120,22 +120,39 @@ async function validateFileName(t, file) {
 
 async function processFile(file, t) {
     const filePath = path.join(domainsPath, file);
-    const data = await fs.readJson(filePath);
+    let data;
+    let rawData;
+    try {
+        data = await fs.readJson(filePath);
+        rawData = await fs.readFile(filePath, "utf8");
+    } catch (error) {
+        t.fail(`${file}: Failed to read file: ${error.message}`);
+        return;
+    }
 
     validateFileName(t, file);
 
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+        t.fail(`${file}: Root JSON value should be an object`);
+        return;
+    }
+
     // Check for duplicate keys
-    const rawData = await fs.readFile(filePath, "utf8");
     const duplicateKeys = findDuplicateKeys(rawData);
     t.true(!duplicateKeys.length, `${file}: Duplicate keys found: ${duplicateKeys.join(", ")}`);
 
     // Validate fields
     validateFields(t, data, requiredFields, file);
-    validateFields(t, data.owner, requiredOwnerFields, file, "owner");
-    validateFields(t, data.owner, optionalOwnerFields, file, "owner");
+    const ownerIsObject = data.owner && typeof data.owner === "object" && !Array.isArray(data.owner);
+    if (!ownerIsObject) {
+        t.fail(`${file}: Field owner should be an object`);
+    } else {
+        validateFields(t, data.owner, requiredOwnerFields, file, "owner");
+        validateFields(t, data.owner, optionalOwnerFields, file, "owner");
+    }
     validateFields(t, data, optionalFields, file);
 
-    if (data.owner.email) {
+    if (ownerIsObject && data.owner.email) {
         t.regex(data.owner.email, emailRegex, `${file}: Owner email should be a valid email address`);
         t.false(
             data.owner.email.endsWith("@users.noreply.github.com"),
@@ -143,7 +160,12 @@ async function processFile(file, t) {
         );
     }
 
-    t.true(Object.keys(data.records).length > 0, `${file}: Missing DNS records`);
+    const recordsIsObject = data.records && typeof data.records === "object" && !Array.isArray(data.records);
+    if (!recordsIsObject) {
+        t.fail(`${file}: Field records should be an object`);
+    } else {
+        t.true(Object.keys(data.records).length > 0, `${file}: Missing DNS records`);
+    }
 
     if (data.redirect_config) {
         validateFields(t, data.redirect_config, optionalRedirectConfigFields, file, "redirect_config");
@@ -161,16 +183,14 @@ t("JSON files should not be in the root directory", (t) => {
     t.is(rootFiles.length, 0, "JSON files should not be in the root directory");
 });
 
-t("All files should be valid JSON", async (t) => {
-    await Promise.all(
-        files.map((file) => {
-            return t.notThrows(() => fs.readJson(path.join(domainsPath, file)), `${file}: Invalid JSON file`);
-        })
-    );
+t("All files should be valid JSON", (t) => {
+    files.forEach((file) => {
+        t.notThrows(() => fs.readJsonSync(path.join(domainsPath, file)), `${file}: Invalid JSON file`);
+    });
 });
 
-t("All files should have valid file names", async (t) => {
-    await Promise.all(files.map((file) => validateFileName(t, file)));
+t("All files should have valid file names", (t) => {
+    files.forEach((file) => validateFileName(t, file));
 });
 
 t("All files should have valid required and optional fields", async (t) => {

@@ -33,7 +33,6 @@ for (const subdomain of internal) {
         internal: true
     };
     v2.push(entry);
-    writeDomainFile(entry);
 }
 
 for (const subdomain of reserved) {
@@ -45,48 +44,75 @@ for (const subdomain of reserved) {
         reserved: true
     };
     v2.push(entry);
-    writeDomainFile(entry);
 }
 
-fs.readdir(directoryPath, function (err, files) {
-    if (err) throw err;
+async function processDomainFile(file) {
+    const filePath = path.join(directoryPath, file);
+    const data = await fs.promises.readFile(filePath, "utf8");
+    const item = JSON.parse(data);
 
-    let processedCount = 0;
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+        throw new Error("Expected the file contents to be an object");
+    }
+    if (!item.owner || typeof item.owner !== "object" || Array.isArray(item.owner)) {
+        throw new Error("Expected an owner object");
+    }
+    if (!item.records || typeof item.records !== "object" || Array.isArray(item.records)) {
+        throw new Error("Expected a records object");
+    }
 
-    files.forEach(function (file) {
-        const filePath = path.join(directoryPath, file);
+    const name = path.parse(file).name;
 
-        fs.readFile(filePath, "utf8", (err, data) => {
-            if (err) throw err;
+    item.domain = `${name}.is-a.dev`;
+    item.subdomain = name;
+    delete item.owner.email;
 
-            const item = JSON.parse(data);
-            const name = path.parse(file).name;
+    const itemV2 = {
+        domain: item.domain,
+        subdomain: item.subdomain,
+        owner: item.owner,
+        records: item.records
+    };
+    if (item.redirect_config) itemV2.redirect_config = item.redirect_config;
+    if (item.proxied) itemV2.proxied = item.proxied;
 
-            item.domain = `${name}.is-a.dev`;
-            item.subdomain = name;
-            delete item.owner.email;
+    return itemV2;
+}
 
-            const itemV2 = {
-                domain: item.domain,
-                subdomain: item.subdomain,
-                owner: item.owner,
-                records: item.records
-            };
-            if (item.redirect_config) itemV2.redirect_config = item.redirect_config;
-            if (item.proxied) itemV2.proxied = item.proxied;
+async function main() {
+    const files = (await fs.promises.readdir(directoryPath)).filter((file) => file.endsWith(".json"));
+    const failures = [];
+    const domainEntries = new Array(files.length);
 
-            v2.push(itemV2);
-            writeDomainFile(itemV2);
-
-            processedCount++;
-            if (processedCount === files.length) {
-                v2.sort((a, b) => a.domain.localeCompare(b.subdomain));
-                fs.writeFile(
-                    path.join(outputDir, "v2.json"),
-                    JSON.stringify(v2),
-                    (err) => { if (err) throw err; }
+    await Promise.all(
+        files.map(async (file, index) => {
+            try {
+                domainEntries[index] = await processDomainFile(file);
+            } catch (error) {
+                failures.push(
+                    new Error(`Failed to process ${path.join(directoryPath, file)}: ${error.message}`, { cause: error })
                 );
             }
-        });
-    });
+        })
+    );
+
+    if (failures.length) {
+        for (const error of failures) {
+            console.error(error);
+        }
+        process.exitCode = 1;
+        return;
+    }
+
+    v2.push(...domainEntries);
+    v2.sort((a, b) => a.domain.localeCompare(b.subdomain));
+    for (const entry of v2) {
+        writeDomainFile(entry);
+    }
+    await fs.promises.writeFile(path.join(outputDir, "v2.json"), JSON.stringify(v2));
+}
+
+main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
 });

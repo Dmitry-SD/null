@@ -17,7 +17,7 @@ function getDomainData(subdomain) {
         domainCache[subdomain] = data; // Cache the domain data
         return data;
     } catch (error) {
-        throw new Error(`Failed to read JSON for ${subdomain}: ${error.message}`);
+        throw new Error(`Failed to read JSON for ${subdomain}: ${error.message}`, { cause: error });
     }
 }
 
