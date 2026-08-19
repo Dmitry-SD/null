@@ -14,6 +14,9 @@ on:
 concurrency:
     group: ${{ github.ref }}-publish
 
+permissions:
+    contents: read
+
 jobs:
     dns:
         name: DNS
